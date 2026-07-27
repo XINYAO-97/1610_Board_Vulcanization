@@ -1,4 +1,5 @@
 import os
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
@@ -33,9 +34,23 @@ def analyze(payload: AnalyzeRequest):
 
 
 @router.get("/export")
-def export_excel():
+def export_excel(
+    chip: Optional[str] = None,
+    province: Optional[str] = None,
+    city: Optional[str] = None,
+    site: Optional[str] = None,
+    years: Optional[str] = None,
+    months: Optional[str] = None,
+):
     try:
-        output_path = analytics.export_excel()
+        output_path = analytics.export_excel(
+            chip=chip,
+            province=province,
+            city=city,
+            site=site,
+            years=years,
+            months=months,
+        )
         filename = os.path.basename(output_path)
         return FileResponse(
             output_path,

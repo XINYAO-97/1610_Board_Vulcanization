@@ -574,6 +574,37 @@ class DataProcessor:
                 self._file_cache[file_key] = ""
         return self._file_cache[file_key]
     
+    def _match_pattern_detailed(
+        self,
+        content: str,
+        pattern_config: Dict[str, Any],
+    ) -> Tuple[bool, List[List[str]]]:
+        """匹配主规则并保留全部捕获组。"""
+        start_field = pattern_config.get("start_field", "")
+        end_field = pattern_config.get("end_field", "")
+        regex_pattern = pattern_config.get("regex", "")
+
+        if not start_field or not end_field or not regex_pattern:
+            return False, []
+
+        start_idx = content.find(start_field)
+        if start_idx == -1:
+            return False, []
+
+        search_start = start_idx + len(start_field)
+        end_idx = content.find(end_field, search_start)
+        if end_idx == -1:
+            return False, []
+
+        extracted_content = content[search_start:end_idx]
+        matches = re.findall(regex_pattern, extracted_content)
+        if not matches:
+            return True, []
+
+        if isinstance(matches[0], tuple):
+            return True, [[str(value) for value in match] for match in matches]
+        return True, [[str(match)] for match in matches]
+
     def _match_pattern(self, content: str, pattern_config: Dict[str, Any]) -> tuple:
         """
         对单个匹配项进行匹配
@@ -585,37 +616,10 @@ class DataProcessor:
         Returns:
             (是否找到起始和结束字段, 匹配到的结果列表)
         """
-        start_field = pattern_config.get("start_field", "")
-        end_field = pattern_config.get("end_field", "")
-        regex_pattern = pattern_config.get("regex", "")
-        
-        if not start_field or not end_field or not regex_pattern:
-            return (False, [])
-        
-        # 查找第一个起始字段和第一个结束字段之间的内容
-        start_idx = content.find(start_field)
-        if start_idx == -1:
-            return (False, [])
-        
-        # 从起始字段之后开始查找结束字段
-        search_start = start_idx + len(start_field)
-        end_idx = content.find(end_field, search_start)
-        if end_idx == -1:
-            return (False, [])
-        
-        # 提取起始字段和结束字段之间的内容
-        extracted_content = content[search_start:end_idx]
-        
-        # 使用正则表达式提取匹配的数字
-        matches = re.findall(regex_pattern, extracted_content)
-        # re.findall返回的是捕获组的内容列表（如果只有一个捕获组，返回字符串列表）
-        # 如果正则表达式有多个捕获组，返回元组列表；如果只有一个捕获组，返回字符串列表
-        if matches and isinstance(matches[0], tuple):
-            numbers = [str(match[0]) for match in matches]
-        else:
-            numbers = [str(match) for match in matches]
-        print("numbers:",numbers)
-        return (True, numbers)
+        found, matches = self._match_pattern_detailed(content, pattern_config)
+        numbers = [match[0] for match in matches if match]
+        print("numbers:", numbers)
+        return found, numbers
     
     def _match_secondary_pattern(self, content: str, number: str, secondary_config: Dict[str, Any]) -> List[str]:
         """
@@ -796,9 +800,8 @@ class DataProcessor:
         if not fourth_match:
             return ""
         
-        # 如果只有一个元素且包含 " | "，说明是match_all=True的情况
-        if len(fourth_match) == 1 and " | " in fourth_match[0]:
-            # 分割多个匹配
+        # match_all=True 时结果会聚合在一个字符串中；兼容单个或多个匹配
+        if len(fourth_match) == 1:
             matches_str = fourth_match[0].split(" | ")
             formatted_matches = []
             for match_str in matches_str:
@@ -810,7 +813,7 @@ class DataProcessor:
                     formatted = self._format_single_fourth_match(macro_ds, hex_str)
                     if formatted:
                         formatted_matches.append(formatted)
-            return " | ".join(formatted_matches) if formatted_matches else ""
+            return " | ".join(formatted_matches) if formatted_matches else fourth_match[0]
         
         # 如果是两个元素，说明是match_all=False的情况
         if len(fourth_match) >= 2:
@@ -994,8 +997,8 @@ class DataProcessor:
             start_field = pattern_config.get("start_field", "")
             end_field = pattern_config.get("end_field", "")
             
-            found, numbers = self._match_pattern(content, pattern_config)
-            if not found or not numbers:
+            found, primary_matches = self._match_pattern_detailed(content, pattern_config)
+            if not found or not primary_matches:
                 result[f"{start_field}_{end_field}"] = []
                 continue
             
@@ -1009,10 +1012,14 @@ class DataProcessor:
             sixth_config = pattern_config.get("sixth_match", None)
             match_version_config = pattern_config.get("match_version", None)
             
-            for number in numbers:
+            for primary_match in primary_matches:
+                if not primary_match:
+                    continue
+                number = primary_match[0]
                 # 存储每个匹配项的详细结果
                 match_data = {
                     "number": number,
+                    "board_type": primary_match[1] if len(primary_match) > 1 else "",
                     "secondary_match": [],
                     "match_version": [],
                     "third_match": [],
@@ -1269,6 +1276,7 @@ class DataProcessor:
                                 row_data = base_file_data.copy()
                                 row_data['匹配项'] = pattern_name
                                 row_data['匹配值'] = match_data.get("number", "")
+                                row_data['单板类型'] = match_data.get("board_type", "")
                                 
                                 # 处理secondary_match，分成三列：条码1、条码2、条码3
                                 secondary_match = match_data.get("secondary_match", [])
@@ -1633,7 +1641,11 @@ class DataProcessor:
         return self._parse_record_year(time_str)
 
     def _merge_board_records_by_sn(self, records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """按 config 主正则匹配的槽位（匹配值）计单板；同槽位多 lane 的 code 合并去重"""
+        """按 config 主正则匹配的槽位（匹配值）计单板。
+
+        端口片段按完整内容去重合并；code合数按每个不同端口的值相加，
+        不对相同 code 数值去重。
+        """
         groups: Dict[str, List[Dict[str, Any]]] = {}
         for r in records:
             sn = str(r.get('条码2', '') or '').strip()
@@ -1649,14 +1661,35 @@ class DataProcessor:
         merged: List[Dict[str, Any]] = []
         for items in groups.values():
             base = dict(items[0])
-            codes: List[int] = []
-            seen_codes: set = set()
+            port_values: List[str] = []
+            seen_port_values: set = set()
             for it in items:
-                for code_val in it.get('codes', []):
-                    if code_val not in seen_codes:
-                        seen_codes.add(code_val)
-                        codes.append(code_val)
+                raw_port_value = str(it.get('端口值', '') or '').strip()
+                for port_value in re.split(r'\s*\|\s*', raw_port_value):
+                    port_value = port_value.strip()
+                    if port_value and port_value not in seen_port_values:
+                        seen_port_values.add(port_value)
+                        port_values.append(port_value)
+
+            codes: List[int] = []
+            if port_values:
+                for port_value in port_values:
+                    codes.extend(self._parse_codes_decimal(port_value))
+            else:
+                # 兼容没有原始端口字符串的旧记录。
+                for it in items:
+                    codes.extend(it.get('codes', []))
             fault_codes = [c for c in codes if c < self.FAULT_CODE_THRESHOLD]
+            for field in ('单板类型', '版本号'):
+                base[field] = next(
+                    (
+                        str(item.get(field, '') or '').strip()
+                        for item in items
+                        if str(item.get(field, '') or '').strip()
+                    ),
+                    '',
+                )
+            base['端口值'] = ' | '.join(port_values)
             base['codes'] = codes
             base['fault_codes'] = fault_codes
             base['is_fault'] = len(fault_codes) > 0
@@ -1717,10 +1750,13 @@ class DataProcessor:
                 '网元名称': site_name,
                 '文件路径': file_path,
                 '匹配值': str(row.get('匹配值', '')),
+                '单板类型': str(row.get('单板类型', '') or ''),
                 '省份': str(row.get('省份', '') or ''),
                 '城市': str(row.get('城市', '') or ''),
                 '条码1': str(row.get('条码1', '') or ''),
                 '条码2': str(row.get('条码2', '') or ''),
+                '版本号': str(row.get('版本号', '') or ''),
+                '端口值': str(row.get('code', '') or ''),
                 '时间': time_str,
                 '采集日期': clock_date,
                 '日期': folder_date or self._parse_record_date(clock_date) or self._parse_record_date(time_str),
@@ -2276,4 +2312,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

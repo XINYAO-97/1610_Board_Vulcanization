@@ -14,7 +14,7 @@ const dashboard = inject<ReturnType<typeof useDashboard>>('dashboard')!
   <div class="container">
     <header class="header">
       <h1>单板硫化问题分析</h1>
-      <p>按地域与单板sn筛选，查看硫化比例与硫化预警</p>
+      <p>按地域与单板SN筛选，查看硫化比例与硫化预警</p>
     </header>
 
     <FilterBar />

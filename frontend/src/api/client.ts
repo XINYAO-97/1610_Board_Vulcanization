@@ -3,6 +3,7 @@ import type {
   AlertItem,
   CodeBarItem,
   CodeSumTrendResponse,
+  DashboardFilters,
   FilterOptions,
   MapStats,
 } from '../types'
@@ -139,6 +140,16 @@ export async function fetchCodeSumTrend(
   return data
 }
 
-export function exportExcelUrl() {
-  return '/api/export'
+export function exportExcelUrl(filters: DashboardFilters) {
+  const params = new URLSearchParams()
+
+  if (filters.chips.length) params.set('chip', joinList(filters.chips))
+  if (filters.provinces.length) params.set('province', joinList(filters.provinces))
+  if (filters.cities.length) params.set('city', joinList(filters.cities))
+  if (filters.siteNames.length) params.set('site', joinList(filters.siteNames))
+  if (filters.years.length) params.set('years', joinNums(filters.years))
+  if (filters.months.length) params.set('months', joinNums(filters.months))
+
+  const query = params.toString()
+  return query ? `/api/export?${query}` : '/api/export'
 }
