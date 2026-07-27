@@ -11,8 +11,8 @@
         {
             "start_field": "display device",
             "end_field": "</Message>",
-            "regex": "(\\d+)\\s+[a-zA-Z0-9]*(?:A2SCA|D1SCA|D1SCAB|D1SCAC|E1SCXP|E1CXPB|F1CXP|F1CXPB|F1CXPC)[a-zA-Z0-9]*",
-            "description": "提取display device和<Message>之间的数字（后跟空格和D1或E1）",
+            "regex": "(\\d+)\\s+[a-zA-Z0-9]*?(A2SCA|D1SCAB|D1SCAC|D1SCA|E1SCXP|E1CXPB|F1CXPB|F1CXPC|F1CXP)[a-zA-Z0-9]*",
+            "description": "提取display device和<Message>之间的槽位号及白名单单板型号",
             "use_for_filter": true,
             "secondary_match": {
                 "start_field": "display elabel brief",
@@ -55,5 +55,4 @@
         }
     ]
 }
-
 

@@ -72,9 +72,9 @@ const option = computed(() => {
   <el-card shadow="never">
     <template #header>单板硫化趋势</template>
     <div v-if="!dashboard.canShowTrend.value" class="placeholder">
-      请先选择单板 sn（最多 10 个）以查看 code 合数趋势
+      请先选择单板SN（最多 10 个）以查看 code 合数趋势
     </div>
-    <div v-else-if="!hasTrendData" class="placeholder">所选单板 sn 暂无趋势数据</div>
+    <div v-else-if="!hasTrendData" class="placeholder">所选单板SN暂无趋势数据</div>
     <VChart v-else class="chart" :option="option" autoresize />
   </el-card>
 </template>

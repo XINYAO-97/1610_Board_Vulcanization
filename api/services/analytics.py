@@ -4,6 +4,8 @@ import tempfile
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+import pandas as pd
+
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
@@ -341,11 +343,70 @@ def get_code_sum_trend(
     return {'series': series}
 
 
-def export_excel() -> str:
-    if _current_df is None or _current_df.empty:
-        raise ValueError("没有可导出的数据，请先执行分析")
+def export_excel(
+    chip: Optional[str] = None,
+    province: Optional[str] = None,
+    city: Optional[str] = None,
+    site: Optional[str] = None,
+    years: Optional[str] = None,
+    months: Optional[str] = None,
+) -> str:
+    records = require_board_records()
+    filtered = _processor._filter_board_records(
+        records,
+        chips=_parse_list(chip),
+        provinces=_parse_list(province),
+        cities=_parse_list(city),
+        site_names=_parse_list(site),
+        years=_parse_int_list(years),
+        months=_parse_int_list(months),
+    )
+
+    columns = [
+        "采集日期",
+        "省份",
+        "城市",
+        "网元名称",
+        "单板类型",
+        "槽位号",
+        "单板SN",
+        "版本号",
+        "端口值",
+        "最小code值",
+        "code合数",
+    ]
+    rows = []
+    for record in filtered:
+        codes = []
+        for value in record.get("codes", []) or []:
+            try:
+                codes.append(int(value))
+            except (TypeError, ValueError):
+                continue
+        if codes:
+            min_code_value = min(codes)
+            min_code = f"0x{min_code_value:02X} | {min_code_value}"
+        else:
+            min_code = ""
+        try:
+            code_sum = int(record.get("code_sum") or 0)
+        except (TypeError, ValueError):
+            code_sum = 0
+        rows.append({
+            "采集日期": record.get("日期", "") or "",
+            "省份": record.get("省份", "") or "",
+            "城市": record.get("城市", "") or "",
+            "网元名称": record.get("网元名称", "") or "",
+            "单板类型": record.get("单板类型", "") or "",
+            "槽位号": record.get("匹配值", "") or "",
+            "单板SN": record.get("条码2", "") or "",
+            "版本号": record.get("版本号", "") or "",
+            "端口值": record.get("端口值", "") or "",
+            "最小code值": min_code,
+            "code合数": code_sum,
+        })
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     output_path = os.path.join(tempfile.gettempdir(), f"分析结果_{timestamp}.xlsx")
-    _processor.save_to_excel(_current_df.copy(), output_path)
+    pd.DataFrame(rows, columns=columns).to_excel(output_path, index=False)
     return output_path

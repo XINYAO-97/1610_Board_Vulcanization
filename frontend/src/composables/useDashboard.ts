@@ -107,7 +107,7 @@ export function useDashboard() {
   function limitTrendChips() {
     if (filters.chips.length > MAX_TREND_CHIPS) {
       filters.chips = filters.chips.slice(0, MAX_TREND_CHIPS)
-      ElMessage.warning(`硫化趋势最多同时展示 ${MAX_TREND_CHIPS} 个单板 sn`)
+      ElMessage.warning(`硫化趋势最多同时展示 ${MAX_TREND_CHIPS} 个单板SN`)
     }
   }
 

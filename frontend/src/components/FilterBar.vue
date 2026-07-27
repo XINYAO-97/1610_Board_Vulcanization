@@ -7,7 +7,7 @@ const dashboard = inject<ReturnType<typeof useDashboard>>('dashboard')!
 const extractZip = ref(false)
 
 function handleExport() {
-  window.open(exportExcelUrl(), '_blank')
+  window.open(exportExcelUrl(dashboard.filters), '_blank')
 }
 </script>
 
@@ -24,7 +24,7 @@ function handleExport() {
     </div>
 
     <div v-if="dashboard.analyzed.value" class="row filters">
-      <label>单板sn</label>
+      <label>单板SN</label>
       <el-select
         v-model="dashboard.filters.chips"
         multiple
@@ -32,7 +32,7 @@ function handleExport() {
         clearable
         collapse-tags
         collapse-tags-tooltip
-        placeholder="全部单板sn"
+        placeholder="全部单板SN"
         style="width: 240px"
         @change="dashboard.onFilterChange"
       >
