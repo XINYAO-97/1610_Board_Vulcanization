@@ -32,6 +32,16 @@ export interface FilterOptions {
   folder_path: string
 }
 
+export interface AnalyzeResponse {
+  total_boards: number
+  folder_path: string
+  filters: FilterOptions
+}
+
+export interface AnalysisStateResponse extends AnalyzeResponse {
+  has_data: boolean
+}
+
 export interface AlertItem {
   province: string
   city: string

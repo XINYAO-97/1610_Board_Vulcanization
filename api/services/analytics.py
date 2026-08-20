@@ -11,6 +11,7 @@ if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
 from data_processor import DataProcessor, AGENT_DEBUG_LOG_PATH, DEBUG_SESSION_LOG_PATH
+from api.services import database
 
 DEFAULT_FOLDER = os.path.join(_ROOT, "logs")
 
@@ -18,6 +19,10 @@ _processor = DataProcessor()
 _current_df = None
 _board_records: List[Dict[str, Any]] = []
 _last_folder = DEFAULT_FOLDER
+
+
+class PersistenceError(RuntimeError):
+    """解析结果持久化或恢复失败。"""
 
 
 def _parse_list(value: Optional[str]) -> Optional[List[str]]:
@@ -94,7 +99,28 @@ def analyze_folder(folder_path: str, extract_zip: bool = False) -> Dict[str, Any
         _board_records = []
         raise ValueError("没有找到符合条件的文件")
 
-    _board_records = _processor.build_board_records(_current_df, analyze_root=_last_folder)
+    parsed_records = _processor.build_board_records(_current_df, analyze_root=_last_folder)
+    if not parsed_records:
+        _board_records = []
+        raise ValueError("没有找到可保存的单板记录")
+    try:
+        saved_count = database.save_board_records(
+            parsed_records,
+            _last_folder,
+            user_id="system",
+        )
+        if saved_count == 0:
+            _board_records = []
+            raise ValueError("没有可保存的单板记录（单板类型和单板SN不能为空）")
+        # 数据库是持久化后的唯一有效数据源。保存后立即重新加载，确保刚分析
+        # 完成的页面与刷新页面后看到的“全部有效历史数据”完全一致。
+        _board_records = database.load_active_board_records()
+    except database.DatabaseError as exc:
+        raise PersistenceError(f"解析完成，但保存或加载数据库结果失败: {exc}") from exc
+
+    if not _board_records:
+        raise ValueError("没有可保存的单板记录（单板类型和单板SN不能为空）")
+
     filters = _processor.get_filter_options(_board_records)
     filters["folder_path"] = _last_folder
     filters.setdefault("site_names", [])
@@ -110,6 +136,40 @@ def analyze_folder(folder_path: str, extract_zip: bool = False) -> Dict[str, Any
     return {
         "total_boards": len(_board_records),
         "folder_path": _last_folder,
+        "filters": filters,
+    }
+
+
+def restore_saved_state() -> Dict[str, Any]:
+    """从数据库恢复全部未删除的单板记录到当前服务内存。"""
+    global _current_df, _board_records, _last_folder
+
+    try:
+        records = database.load_active_board_records()
+    except database.DatabaseError as exc:
+        raise PersistenceError(f"从数据库恢复已保存数据失败: {exc}") from exc
+
+    _current_df = None
+    _board_records = list(records or [])
+    if _board_records:
+        _last_folder = next(
+            (
+                str(record.get("文件夹路径", "") or "").strip()
+                for record in _board_records
+                if str(record.get("文件夹路径", "") or "").strip()
+            ),
+            DEFAULT_FOLDER,
+        )
+    else:
+        _last_folder = DEFAULT_FOLDER
+
+    filters = _processor.get_filter_options(_board_records)
+    filters["folder_path"] = _last_folder if _board_records else ""
+    filters.setdefault("site_names", [])
+    return {
+        "has_data": bool(_board_records),
+        "total_boards": len(_board_records),
+        "folder_path": _last_folder if _board_records else "",
         "filters": filters,
     }
 
