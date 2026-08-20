@@ -1,6 +1,8 @@
 import axios from 'axios'
 import type {
   AlertItem,
+  AnalysisStateResponse,
+  AnalyzeResponse,
   CodeBarItem,
   CodeSumTrendResponse,
   DashboardFilters,
@@ -24,11 +26,15 @@ export async function fetchDefaultFolder() {
 }
 
 export async function analyze(folderPath: string, extractZip = false) {
-  const { data } = await http.post<{
-    total_boards: number
-    folder_path: string
-    filters: FilterOptions
-  }>('/analyze', { folder_path: folderPath, extract_zip: extractZip })
+  const { data } = await http.post<AnalyzeResponse>('/analyze', {
+    folder_path: folderPath,
+    extract_zip: extractZip,
+  })
+  return data
+}
+
+export async function fetchAnalysisState() {
+  const { data } = await http.get<AnalysisStateResponse>('/state')
   return data
 }
 

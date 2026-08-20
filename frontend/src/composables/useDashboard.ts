@@ -9,6 +9,7 @@ import {
   fetchDefaultFolder,
   fetchFilters,
   fetchMap,
+  fetchAnalysisState,
 } from '../api/client'
 import type {
   AlertItem,
@@ -117,7 +118,65 @@ export function useDashboard() {
   }
 
   async function init() {
-    filters.folderPath = await fetchDefaultFolder()
+    loading.value = true
+    statusText.value = '正在恢复历史数据...'
+
+    let defaultFolderFailed = false
+    try {
+      filters.folderPath = await fetchDefaultFolder()
+    } catch {
+      defaultFolderFailed = true
+    }
+
+    try {
+      const state = await fetchAnalysisState()
+      if (!state.has_data) {
+        statusText.value = defaultFolderFailed
+          ? '默认分析目录加载失败，请手动输入目录后开始分析'
+          : '就绪'
+        return
+      }
+
+      analyzed.value = true
+      totalBoards.value = state.total_boards
+      filters.folderPath = state.folder_path || state.filters.folder_path || filters.folderPath
+      filterOptions.value = {
+        ...filterOptions.value,
+        ...state.filters,
+        site_names: state.filters.site_names ?? [],
+      }
+      filters.chips = []
+      filters.provinces = []
+      filters.cities = []
+      filters.siteNames = []
+      filters.years = state.filters.latest_year != null ? [state.filters.latest_year] : []
+      filters.months = state.filters.latest_month != null ? [state.filters.latest_month] : []
+
+      await refreshFilterOptions()
+      await refreshCharts()
+
+      const year = filters.years[0]
+      const months = [...filters.months].sort((a, b) => a - b)
+      const timeLabel = year != null && months.length
+        ? `（${year}年${months.map((month) => `${month}月`).join('、')}）`
+        : ''
+      statusText.value = `已恢复历史数据，共 ${state.total_boards} 块单板${timeLabel}`
+    } catch (err: unknown) {
+      analyzed.value = false
+      totalBoards.value = 0
+      mapStats.value = null
+      alerts.value = []
+      codeBarData.value = []
+      trendSeries.value = []
+      const detail = axios.isAxiosError(err)
+        ? String(err.response?.data?.detail || err.message || '未知错误')
+        : err instanceof Error
+          ? err.message
+          : '未知错误'
+      statusText.value = `历史数据恢复失败：${detail}；请检查数据库配置和建表状态后重试`
+    } finally {
+      loading.value = false
+    }
   }
 
   async function refreshFilterOptions() {

@@ -101,3 +101,10 @@ class AnalyzeResponse(BaseModel):
     total_boards: int
     folder_path: str
     filters: FilterOptionsResponse
+
+
+class StateResponse(BaseModel):
+    has_data: bool
+    total_boards: int
+    folder_path: str = ""
+    filters: FilterOptionsResponse
